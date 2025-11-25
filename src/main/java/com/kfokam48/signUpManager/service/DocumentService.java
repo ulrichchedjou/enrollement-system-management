@@ -24,6 +24,7 @@ public class DocumentService {
     
     private final DocumentRepository documentRepository;
     private final CloudStorageService cloudStorageService;
+    private final AntivirusService antivirusService;
     
     @Value("${app.upload.path:uploads}")
     private String uploadBasePath;
@@ -78,7 +79,20 @@ public class DocumentService {
                     compressImage(localPath);
                 }
                 
-                // Upload vers cloud storage
+                // Antivirus scan before cloud storage upload
+                AntivirusService.ScanResult scanResult = antivirusService.scanFile(
+                    localPath, inscriptionId, null, "user_" + inscriptionId);
+                
+                if (!scanResult.isClean()) {
+                    // Virus detected or scan failed - reject file
+                    String errorMessage = scanResult.status().equals("INFECTED") 
+                        ? "Virus détecté: " + scanResult.virusSignature()
+                        : "Échec de l'analyse antivirus";
+                    log.error("File rejected due to antivirus scan: {}", errorMessage);
+                    return new DocumentValidationResult(false, errorMessage, null);
+                }
+                
+                // Upload vers cloud storage (only if clean)
                 String cloudUrl = cloudStorageService.uploadDocument(localPath.toFile(), inscriptionId, docType);
                 document.setStorageUrl(cloudUrl);
                 
@@ -156,7 +170,7 @@ public class DocumentService {
             }
             
             // Vérifier métadonnées suspectes
-            if (hasS suspiciousMetadata(filePath)) {
+            if (hasSuspiciousMetadata(filePath)) {
                 return new FraudAnalysis(true, "Métadonnées suspectes détectées", "METADATA_FRAUD");
             }
             

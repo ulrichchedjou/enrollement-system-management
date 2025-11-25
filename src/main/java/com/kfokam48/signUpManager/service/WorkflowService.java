@@ -1,13 +1,18 @@
 package com.kfokam48.signUpManager.service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import org.springframework.stereotype.Service;
+
+import com.kfokam48.signUpManager.entity.Document;
 import com.kfokam48.signUpManager.entity.Inscription;
 import com.kfokam48.signUpManager.entity.StatutInscription;
 import com.kfokam48.signUpManager.repository.InscriptionRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 @Service
 @RequiredArgsConstructor

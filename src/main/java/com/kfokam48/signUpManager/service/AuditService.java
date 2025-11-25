@@ -44,6 +44,11 @@ public class AuditService {
         return false;
     }
     
+    public void logSecurityIncident(String incidentType, String userId, Map<String, Object> details) {
+        log.error("SECURITY INCIDENT: Type={}, User={}, Details={}, Time={}", 
+            incidentType, userId, details, LocalDateTime.now());
+    }
+    
     private String getCurrentUser() {
         try {
             return SecurityContextHolder.getContext().getAuthentication().getName();

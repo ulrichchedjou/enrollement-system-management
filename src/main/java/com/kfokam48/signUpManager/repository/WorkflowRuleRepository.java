@@ -5,6 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface WorkflowRuleRepository extends JpaRepository<WorkflowRule, Long> {
-    List<WorkflowRule> findByActiveTrue OrderByPriorityDesc();
+    List<WorkflowRule> findByActiveTrueOrderByPriorityDesc();
     List<WorkflowRule> findByTypeAndActiveTrue(WorkflowRule.RuleType type);
 }

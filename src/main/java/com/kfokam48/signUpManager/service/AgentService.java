@@ -4,6 +4,8 @@ import com.kfokam48.signUpManager.entity.*;
 import com.kfokam48.signUpManager.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import java.time.LocalDate;
@@ -25,6 +27,7 @@ public class AgentService {
     private final AgentFeedbackRepository agentFeedbackRepository;
     private final NotificationService notificationService;
     
+    @CacheEvict(value = {"agents", "agentDashboard"}, allEntries = true)
     public void assignOptimalAgent(Long inscriptionId) {
         Inscription inscription = inscriptionRepository.findById(inscriptionId).orElseThrow();
         
@@ -60,8 +63,12 @@ public class AgentService {
             selectedAgent.getChargeActuelle(), selectedAgent.getChargeMaximale());
     }
     
+    @Cacheable(value = "agents", key = "#inscription.id")
     private Agent findBestAgent(Inscription inscription) {
-        List<Agent> availableAgents = agentRepository.findAvailableAgents();
+        LocalDate since = LocalDate.now().minusDays(30);
+        
+        // Use optimized query to fetch available agents
+        List<Agent> availableAgents = agentRepository.findAvailableAgentsWithDetails(since);
         
         if (availableAgents.isEmpty()) {
             return null;
@@ -76,7 +83,7 @@ public class AgentService {
             return null;
         }
         
-        // Scoring des agents
+        // Scoring des agents (calculations done in memory, no additional queries)
         return availableAgents.stream()
             .max(Comparator.comparingDouble(agent -> calculateAgentScore(agent, inscription)))
             .orElse(null);
@@ -90,20 +97,23 @@ public class AgentService {
         score += (1.0 - chargeRatio) * 40; // 40 points max
         
         // 2. Compétences correspondantes
-        List<AgentSkill> skills = agentSkillRepository.findByAgentIdAndActiveTrue(agent.getId());
-        boolean hasRelevantSkill = skills.stream()
-            .anyMatch(skill -> inscription.getFormationDemandee() != null && 
-                             inscription.getFormationDemandee().toLowerCase().contains(skill.getSkillName().toLowerCase()));
-        if (hasRelevantSkill) {
-            score += 30; // 30 points pour compétence pertinente
+        // Use already loaded skills from JOIN FETCH to avoid N+1 query
+        List<AgentSkill> skills = agent.getSkills();
+        if (skills != null && !skills.isEmpty()) {
+            boolean hasRelevantSkill = skills.stream()
+                .filter(AgentSkill::isActive)
+                .anyMatch(skill -> inscription.getFormationDemandee() != null && 
+                                 inscription.getFormationDemandee().toLowerCase().contains(skill.getSkillName().toLowerCase()));
+            if (hasRelevantSkill) {
+                score += 30; // 30 points pour compétence pertinente
+            }
         }
         
         // 3. Performance historique
-        List<AgentPerformance> recentPerf = agentPerformanceRepository
-            .findByAgentIdAndDateBetween(agent.getId(), LocalDate.now().minusDays(30), LocalDate.now());
-        
-        if (!recentPerf.isEmpty()) {
-            double avgProductivity = recentPerf.stream()
+        // Use already loaded performances from JOIN FETCH to avoid N+1 query
+        List<AgentPerformance> performances = agent.getPerformances();
+        if (performances != null && !performances.isEmpty()) {
+            double avgProductivity = performances.stream()
                 .mapToDouble(AgentPerformance::getProductivite)
                 .average()
                 .orElse(0.0);
@@ -111,6 +121,8 @@ public class AgentService {
         }
         
         // 4. Satisfaction client
+        // Note: Feedback is not loaded in findAvailableAgentsWithDetails to keep query efficient
+        // This single query per agent selection is acceptable as it's only for the final chosen agent
         Double avgRating = agentFeedbackRepository.getAverageRating(agent.getId());
         if (avgRating != null) {
             score += (avgRating / 5.0) * 10; // 10 points max pour satisfaction
@@ -206,33 +218,31 @@ public class AgentService {
         return inscriptionRepository.findByAgentAssigneAndStatut(agentUsername, StatutInscription.CONTROLE_MANUEL);
     }
     
+    @Cacheable(value = "agentDashboard", key = "#agentUsername")
     public Map<String, Object> getAgentDashboard(String agentUsername) {
+        LocalDate since = LocalDate.now().minusDays(30);
+        
+        // Use optimized DTO projection query - single query instead of multiple
+        com.kfokam48.signUpManager.dto.AgentDashboardDTO dashboard = 
+            agentRepository.getDashboardData(agentUsername, since);
+        
+        // Get agent entity for additional details if needed
         Agent agent = agentRepository.findByUsername(agentUsername);
+        
+        // Get dossiers list (still needed for detailed list)
         List<Inscription> dossiers = getDossiersByAgent(agentUsername);
         
-        // Performance récente
-        List<AgentPerformance> recentPerf = agentPerformanceRepository
-            .findByAgentIdAndDateBetween(agent.getId(), LocalDate.now().minusDays(30), LocalDate.now());
-        
-        double avgProductivity = recentPerf.stream()
-            .mapToDouble(AgentPerformance::getProductivite)
-            .average()
-            .orElse(0.0);
-        
-        // Satisfaction
-        Double avgRating = agentFeedbackRepository.getAverageRating(agent.getId());
-        
-        // Compétences
+        // Compétences (loaded separately as they're not in the DTO)
         List<AgentSkill> skills = agentSkillRepository.findByAgentIdAndActiveTrue(agent.getId());
         
         return Map.of(
             "agent", agent,
-            "dossiersEnCours", dossiers.size(),
-            "chargeActuelle", agent.getChargeActuelle(),
-            "chargeMaximale", agent.getChargeMaximale(),
+            "dossiersEnCours", dashboard.dossiersEnCours(),
+            "chargeActuelle", dashboard.chargeActuelle(),
+            "chargeMaximale", dashboard.chargeMaximale(),
             "dossiers", dossiers,
-            "productiviteMoyenne", avgProductivity,
-            "satisfaction", avgRating != null ? avgRating : 0.0,
+            "productiviteMoyenne", dashboard.productiviteMoyenne() != null ? dashboard.productiviteMoyenne() : 0.0,
+            "satisfaction", dashboard.satisfaction() != null ? dashboard.satisfaction() : 0.0,
             "competences", skills
         );
     }

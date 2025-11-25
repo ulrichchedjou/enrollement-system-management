@@ -6,6 +6,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
+@Table(indexes = {
+    @Index(name = "idx_inscription_statut_date", columnList = "statut, dateAttribution"),
+    @Index(name = "idx_inscription_agent", columnList = "agentAssigne")
+})
 public class Inscription {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -53,7 +53,8 @@ public class ApiController {
             @RequestParam("inscriptionId") Long inscriptionId,
             @RequestParam("docType") String docType) {
         try {
-            var result = documentService.validateAndStore(file, inscriptionId, docType);
+            var resultFuture = documentService.validateAndStore(file, inscriptionId, docType);
+            var result = resultFuture.get(); // Wait for async result
             return ResponseEntity.ok(Map.of(
                 "success", result.valid(),
                 "message", result.message(),

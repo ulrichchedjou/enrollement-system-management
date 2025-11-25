@@ -1,6 +1,7 @@
 package com.kfokam48.signUpManager.config;
 
 import com.kfokam48.signUpManager.entity.StatutInscription;
+import com.kfokam48.signUpManager.entity.WorkflowEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.statemachine.config.EnableStateMachineFactory;
@@ -51,13 +52,5 @@ public class WorkflowStateMachineConfig extends StateMachineConfigurerAdapter<St
                 .source(StatutInscription.PRE_VALIDATION)
                 .target(StatutInscription.REJETEE)
                 .event(WorkflowEvent.AUTO_REJECT);
-    }
-    
-    public enum WorkflowEvent {
-        START_VALIDATION,
-        ASSIGN_AGENT,
-        APPROVE,
-        REJECT,
-        AUTO_REJECT
     }
 }

@@ -66,8 +66,9 @@ bienvenue  automatique     agent          finale
 
 ### **Validation Multi-Niveaux**
 1. **Format** : PDF, JPG, PNG (max 5Mo diplômes)
-2. **Détection fraude** : Hash documents, doublons
-3. **Analyse spécialisée** :
+2. **Antivirus** : Scan ClamAV automatique avant stockage
+3. **Détection fraude** : Hash documents, doublons
+4. **Analyse spécialisée** :
    - **CNI** : Vérification recto/verso
    - **Relevé notes** : OCR partiel
    - **Acte naissance** : Détection filigrane
@@ -77,6 +78,7 @@ bienvenue  automatique     agent          finale
 - **Arborescence** : `/uploads/{inscriptionId}/{uuid_filename}`
 - **Chiffrement** : PII au repos
 - **Audit** : Traçabilité complète
+- **Scan antivirus** : Tous les fichiers uploadés sont scannés
 
 ---
 
@@ -182,6 +184,57 @@ bienvenue  automatique     agent          finale
 - Maven 3.8+
 - Redis (optionnel)
 - PostgreSQL (production)
+- ClamAV (pour scan antivirus)
+
+### **Installation ClamAV**
+
+Le système intègre un scan antivirus automatique pour tous les fichiers uploadés. ClamAV est utilisé pour détecter les virus et malwares avant le stockage des documents.
+
+#### **Linux (Ubuntu/Debian)**
+```bash
+sudo apt-get update
+sudo apt-get install clamav clamav-daemon
+sudo systemctl start clamav-daemon
+sudo systemctl enable clamav-daemon
+
+# Mettre à jour les signatures de virus
+sudo freshclam
+```
+
+#### **macOS**
+```bash
+brew install clamav
+brew services start clamav
+
+# Mettre à jour les signatures de virus
+freshclam
+```
+
+#### **Windows**
+Télécharger depuis [ClamAV Downloads](https://www.clamav.net/downloads) et suivre les instructions d'installation.
+
+#### **Docker**
+```bash
+docker run -d -p 3310:3310 --name clamav clamav/clamav:latest
+```
+
+#### **Configuration Antivirus**
+
+Les propriétés suivantes sont disponibles dans `application.properties` :
+
+| Propriété | Description | Valeur par défaut |
+|-----------|-------------|-------------------|
+| `app.antivirus.enabled` | Active/désactive le scan antivirus | `true` |
+| `app.antivirus.clamav.host` | Hôte du serveur ClamAV | `localhost` |
+| `app.antivirus.clamav.port` | Port du serveur ClamAV | `3310` |
+
+**Comportement du système :**
+- ✅ **Fichier propre** : Le document est stocké normalement
+- ❌ **Virus détecté** : Le fichier est supprimé immédiatement, l'upload est rejeté, et les admins sont notifiés
+- ⚠️ **Échec du scan** : Le fichier est rejeté par sécurité (fail-safe)
+- 🔕 **Scan désactivé** : Les fichiers sont acceptés sans scan (non recommandé en production)
+
+**Note** : En production, il est fortement recommandé de garder `app.antivirus.enabled=true` pour la sécurité.
 
 ### **Configuration**
 ```bash
@@ -199,6 +252,11 @@ export MICROSOFT_CLIENT_SECRET=your-microsoft-client-secret
 export SMTP_HOST=smtp.gmail.com
 export SMTP_USERNAME=your-email@gmail.com
 export SMTP_PASSWORD=your-app-password
+
+# Configuration Antivirus (optionnel)
+export ANTIVIRUS_ENABLED=true        # Active/désactive le scan antivirus (défaut: true)
+export CLAMAV_HOST=localhost         # Hôte du serveur ClamAV (défaut: localhost)
+export CLAMAV_PORT=3310              # Port du serveur ClamAV (défaut: 3310)
 
 # Démarrage
 mvn spring-boot:run
